@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Imagine-27/claude-audit/internal/forensics"
+	"github.com/Imagine-27/claude-audit/pkg/audit"
 )
 
 type multiFlag []string
@@ -27,7 +27,7 @@ func main() {
 	}
 	cmd := os.Args[1]
 	switch cmd {
-	case "scan", "freeze":
+	case "scan", "freeze", "declaude":
 		run(cmd, os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
@@ -39,11 +39,12 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `claude-audit — Read-only offline forensic scanner & SHA-256 evidence freezer
+	fmt.Fprintf(os.Stderr, `claude-audit — Read-only offline forensic scanner, SHA-256 freezer & DeClaude scrubber
 
 Usage:
-  claude-audit scan   [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...] [--out report.md] [--json]
-  claude-audit freeze --out <bundle-dir> [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...]
+  claude-audit scan     [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...] [--out report.md] [--json]
+  claude-audit freeze   --out <bundle-dir> [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...]
+  claude-audit declaude (--dry-run | --bundle <frozen-bundle-dir>) [--repo <path>...] [--json]
 `)
 }
 
@@ -58,40 +59,65 @@ func run(mode string, args []string) {
 	claudeDir := fs.String("claude-dir", filepath.Join(home, ".claude"), "Path to ~/.claude directory")
 	tmpDir := fs.String("tmp-dir", defaultTmp, "Parent tmp directory holding ephemeral claude-* folders")
 	outPath := fs.String("out", "", "Output report file (scan) or output bundle directory (freeze)")
+	bundleDir := fs.String("bundle", "", "Verified frozen bundle directory required before destructive declaude")
+	dryRun := fs.Bool("dry-run", false, "Preview DeClaude targets without deleting files")
 	asJSON := fs.Bool("json", false, "Emit JSON summary to stdout")
 	var repos multiFlag
 	var trackerRoots multiFlag
-	fs.Var(&repos, "repo", "Git repository path to scan for Claude / Opus 5.6 commits (repeatable)")
+	fs.Var(&repos, "repo", "Git repository path to scan (repeatable)")
 	fs.Var(&trackerRoots, "tracker-root", "Additional directory to scan for device trackers (repeatable)")
 	_ = fs.Parse(args)
+
+	if mode == "declaude" {
+		res, err := audit.ExecuteDeClaude(audit.DeClaudeOptions{
+			HomeDir:           home,
+			ClaudeDir:         *claudeDir,
+			TmpParent:         *tmpDir,
+			Repos:             repos,
+			VerifiedBundleDir: *bundleDir,
+			DryRun:            *dryRun,
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(res)
+			return
+		}
+		fmt.Print(audit.RenderDeClaudeReport(res))
+		return
+	}
 
 	if mode == "freeze" && *outPath == "" {
 		fmt.Fprintln(os.Stderr, "error: freeze requires --out <bundle-dir>")
 		os.Exit(2)
 	}
 
-	sum, err := forensics.ScanClaudeWorkspace(*claudeDir, *tmpDir, repos)
+	sum, err := audit.ScanWorkspace(*claudeDir, *tmpDir, repos)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
 		os.Exit(1)
 	}
 
-	roots := forensics.DefaultTrackerRoots(home)
+	roots := audit.DefaultTrackerRoots(home)
 	roots = append(roots, trackerRoots...)
-	hits, err := forensics.ScanTrackers(roots, 32<<20)
+	hits, err := audit.ScanTrackers(roots, 32<<20)
 	if err == nil {
 		sum.TrackerHits = hits
 	}
 
-	var freezeRes *forensics.FreezeResult
+	var freezeRes *audit.FreezeResult
 	if mode == "freeze" {
-		fr, err := forensics.FreezeBundle(*outPath, *claudeDir, *tmpDir, 128<<20)
+		fr, err := audit.FreezeBundle(*outPath, *claudeDir, *tmpDir, 128<<20)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "freeze error: %v\n", err)
 			os.Exit(1)
 		}
 		freezeRes = &fr
-		rep := forensics.RenderMarkdownReport(sum, freezeRes, time.Now())
+		rep := audit.RenderMarkdownReport(sum, freezeRes, time.Now())
 		_ = os.WriteFile(filepath.Join(*outPath, "EVIDENCE_REPORT.md"), []byte(rep), 0o644)
 	}
 
@@ -99,13 +125,13 @@ func run(mode string, args []string) {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(struct {
-			Summary forensics.AuditSummary  `json:"summary"`
-			Freeze  *forensics.FreezeResult `json:"freeze,omitempty"`
+			Summary audit.AuditSummary  `json:"summary"`
+			Freeze  *audit.FreezeResult `json:"freeze,omitempty"`
 		}{Summary: sum, Freeze: freezeRes})
 		return
 	}
 
-	rep := forensics.RenderMarkdownReport(sum, freezeRes, time.Now())
+	rep := audit.RenderMarkdownReport(sum, freezeRes, time.Now())
 	if mode == "scan" && *outPath != "" {
 		if err := os.WriteFile(*outPath, []byte(rep), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "write report: %v\n", err)
