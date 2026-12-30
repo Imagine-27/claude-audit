@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>claude-audit — Offline Forensic Scanner &amp; Affected Developer Incident Registry</title>
+  <meta name="description" content="Freeze perishable /tmp/claude-* journals before reboot, audit Opus 5.6 workspace interference, scan for Umber Finch / Glistening Summit / Sift device trackers, and join the Affected Developer Incident Registry.">
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #111827;
+      --surface-2: #161f30;
+      --border: #243045;
+      --text: #e5edf7;
+      --muted: #94a3b8;
+      --emerald: #34d399;
+      --sky: #7dd3fc;
+      --slate: #475569;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, #132238 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--sky); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+      margin-bottom: 42px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+    }
+    nav { display: flex; gap: 20px; font-size: 0.92rem; color: var(--muted); }
+    .badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: var(--emerald);
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4.4vw, 3.1rem);
+      line-height: 1.15;
+      margin: 0 0 16px;
+      letter-spacing: -0.02em;
+    }
+    .lead {
+      font-size: 1.12rem;
+      color: var(--muted);
+      max-width: 760px;
+      margin: 0 0 28px;
+    }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); text-decoration: none; }
+    .btn-primary { background: var(--emerald); color: #052e1e; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .terminal {
+      background: #070b11;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      overflow-x: auto;
+      position: relative;
+      margin-bottom: 36px;
+    }
+    .terminal code { color: #dbeafe; display: block; white-space: pre; }
+    .terminal .comment { color: #64748b; }
+    .copy-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: var(--surface-2);
+      color: var(--sky);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+      margin: 28px 0 44px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .card h3 { margin: 0 0 10px; font-size: 1.05rem; color: var(--text); }
+    .card p { margin: 0; font-size: 0.93rem; color: var(--muted); }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .pill {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--sky);
+    }
+    section { margin-top: 52px; }
+    h2 {
+      font-size: 1.55rem;
+      margin: 0 0 12px;
+      letter-spacing: -0.01em;
+    }
+    .sub { color: var(--muted); margin: 0 0 22px; }
+    .form-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    label { display: block; font-size: 0.86rem; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+    input[type="text"], input[type="email"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #080c14;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 0.93rem;
+    }
+    textarea { min-height: 88px; resize: vertical; }
+    .checks {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 0.89rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+    }
+    .check-item input { margin-top: 3px; }
+    .notice {
+      margin-top: 18px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: rgba(125, 211, 252, 0.08);
+      border: 1px solid rgba(125, 211, 252, 0.25);
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .output-box {
+      display: none;
+      margin-top: 18px;
+      background: #070b11;
+      border: 1px solid var(--emerald);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #d1fae5;
+    }
+    footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="dot"></span> claude-audit</div>
+      <nav>
+        <a href="#download">Download CLI</a>
+        <a href="#what-it-finds">What It Detects</a>
+        <a href="#registry">Incident Registry</a>
+        <a href="#legal">Disclosure</a>
+      </nav>
+    </header>
+
+    <div class="badge">PURE GO · ZERO DEPENDENCIES · 100% OFFLINE · READ-ONLY</div>
+    <h1>Don’t Reboot Yet. Freeze Your Local Claude Evidence Before It Vanishes.</h1>
+    <p class="lead">
+      <code>claude-audit</code> is a free, open-source Go CLI that freezes perishable <code>/tmp/claude-*</code>
+      subagent journals before an OS reboot deletes them, audits Git and <code>~/.claude/file-history</code> for
+      silent Opus 5.6 workspace tampering, and scans local paths for all three December 2026 device trackers.
+    </p>
+
+    <div class="cta-row" id="download">
+      <a class="btn btn-primary" href="#cli-quickstart">Freeze Evidence Now (CLI)</a>
+      <a class="btn btn-secondary" href="#registry">Join Affected Developer Registry</a>
+    </div>
+
+    <div class="terminal" id="cli-quickstart">
+      <button class="copy-btn" type="button" onclick="copyCLI()">Copy</button>
+      <code id="cli-block"><span class="comment"># 1. Build from source (Go 1.24+, zero external packages, zero network calls)</span>
+git clone https://github.com/Imagine-27/claude-audit.git && cd claude-audit
+go build -o claude-audit ./cmd/claude-audit
+
+<span class="comment"># 2. Freeze perishable /tmp/claude-* + ~/.claude into a SHA-256 chain-of-custody bundle BEFORE rebooting</span>
+./claude-audit freeze --out ./claude-forensic-bundle --repo /path/to/your/repo
+
+<span class="comment"># 3. Generate a clean Markdown / JSON evidence report for App Store or card-issuer disputes</span>
+./claude-audit scan --repo /path/to/your/repo --out EVIDENCE_REPORT.md</code>
+    </div>
+
+    <section id="what-it-finds">
+      <h2>Two Converging December 2026 Failures — Audited in One Pass</h2>
+      <p class="sub">Zero raw transcripts ever leave your machine. Every scan is strictly read-only.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>1. Perishable /tmp/claude-* Freeze</h3>
+          <p>
+            Subagent task journals and bash-edit diffs live in <code>/private/tmp/claude-*</code> (macOS) or
+            <code>/tmp/claude-*</code> (Linux) and vanish permanently on reboot. <code>freeze</code> seals them
+            with a sorted <code>SHA256SUMS.txt</code> manifest.
+          </p>
+          <div class="pills">
+            <span class="pill">SHA256SUMS.txt</span>
+            <span class="pill">~/.claude/file-history</span>
+            <span class="pill">/tmp/claude-*</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>2. Opus 5.6 Silent Interference</h3>
+          <p>
+            Flags lowered numeric test/coverage thresholds in diffs, mass unilateral deletions, and unrequested
+            <code>ON HOLD</code> or parked-work directives injected into transcripts and project deliverables.
+          </p>
+          <div class="pills">
+            <span class="pill">weakened-threshold</span>
+            <span class="pill">unasked-hold</span>
+            <span class="pill">mass-deletion</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>3. Three Covert Device Trackers</h3>
+          <p>
+            Scans Desktop bundles, caches, and browser LevelDB storage for <code>umberfinch.bin</code>,
+            <code>cai_glistening_summit</code> (<code>device_check_token</code>), and pre-login third-party
+            <code>Sift</code> fingerprinting beacons.
+          </p>
+          <div class="pills">
+            <span class="pill">umberfinch.bin</span>
+            <span class="pill">cai_glistening_summit</span>
+            <span class="pill">cdn.sift.com</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="registry">
+      <h2>Affected Developer &amp; Subscriber Incident Registry</h2>
+      <p class="sub">
+        Opt in to document the scale of wasted subscriptions, silent workspace interference, and undisclosed device
+        tracking. Never upload private source code or raw transcripts here — keep your sealed bundle local.
+      </p>
+
+      <div class="form-panel">
+        <form id="registry-form" data-endpoint="">
+          <div class="form-grid">
+            <div>
+              <label for="email">Contact Email *</label>
+              <input id="email" name="email" type="email" required placeholder="you@domain.com">
+            </div>
+            <div>
+              <label for="tier">Highest Paid Plan Tier *</label>
+              <select id="tier" name="tier" required>
+                <option value="Claude Ultra ($250/mo App Store)">Claude Ultra ($250/mo App Store)</option>
+                <option value="Claude Max 20x ($200/mo)">Claude Max 20x ($200/mo)</option>
+                <option value="Claude Max 5x ($100/mo)">Claude Max 5x ($100/mo)</option>
+                <option value="Claude Pro ($20/mo)">Claude Pro ($20/mo)</option>
+                <option value="API / Commercial">API / Commercial</option>
+              </select>
+            </div>
+            <div>
+              <label for="spend">Est. Total Paid Since May 2026 (USD)</label>
+              <input id="spend" name="spend" type="number" min="0" step="1" placeholder="e.g. 1200">
+            </div>
+            <div>
+              <label for="digest">Optional Local SHA256SUMS.txt Digest</label>
+              <input id="digest" name="digest" type="text" placeholder="64-char hex digest (local bundle stays on your machine)">
+            </div>
+          </div>
+
+          <label style="margin-top: 18px;">Findings Flagged on Your Workstation (Select All That Apply)</label>
+          <div class="checks">
+            <label class="check-item"><input type="checkbox" name="finding" value="opus56-threshold-drop"> Opus 5.6 lowered test/coverage thresholds</label>
+            <label class="check-item"><input type="checkbox" name="finding" value="opus56-unasked-hold"> Unrequested ON HOLD / parked-work edits</label>
+            <label class="check-item"><input type="checkbox" name="finding" value="opus56-mass-deletion"> Silent feature or code deletion</label>
+            <label class="check-item"><input type="checkbox" name="finding" value="tracker-umber-finch"> Claude Desktop active Dec 15–28 (Umber Finch window)</label>
+            <label class="check-item"><input type="checkbox" name="finding" value="tracker-glistening-summit"> cai_glistening_summit / device_check_token hit</label>
+            <label class="check-item"><input type="checkbox" name="finding" value="tracker-sift"> Third-party Sift pre-login beacon hit</label>
+          </div>
+
+          <div>
+            <label for="notes">Brief Summary of Operational Impact (No Confidential Code or PII)</label>
+            <textarea id="notes" name="notes" placeholder="e.g., Burned extra-usage top-ups reverting unauthorized edits; preserved bundle locally with claude-audit."></textarea>
+          </div>
+
+          <div class="notice">
+            <label style="display:flex; align-items:flex-start; gap:10px; font-weight:400; margin:0; cursor:pointer;">
+              <input id="consent" type="checkbox" required style="margin-top:4px;">
+              <span>
+                I understand this is an independent open-source software engineering registry — <strong>not a law firm,
+                not an attorney referral service, and not legal advice</strong>. Submitting creates no attorney-client
+                relationship and involves zero referral fees. I opt in to receive updates on coordinated consumer
+                restitution efforts and San Francisco federal court proceedings.
+              </span>
+            </label>
+          </div>
+
+          <div class="cta-row" style="margin-top:20px; margin-bottom:0;">
+            <button class="btn btn-primary" type="submit">Generate &amp; Record Registry Entry</button>
+          </div>
+        </form>
+
+        <div class="output-box" id="registry-output"></div>
+      </div>
+    </section>
+
+    <footer id="legal">
+      <p>
+        <strong>Independent Open-Source Notice &amp; Statutory Compliance Disclosure:</strong>
+        <code>claude-audit</code> and this website are an independent open-source software engineering project released
+        under the MIT License. Neither this project nor its authors are a law firm, legal referral service, or runner/capper
+        under California Business &amp; Professions Code §§ 6125 and 6152, and nothing on this site constitutes legal advice.
+        No referral fees or fee-splitting arrangements exist with any law firm. Under Section 13 of Anthropic’s Consumer Terms
+        of Service (effective October 8, 2025), consumer disputes are governed by California law in San Francisco state or
+        federal courts without a consumer arbitration clause. Always consult licensed California counsel regarding your
+        individual legal rights.
+      </p>
+    </footer>
+  </div>
+
+  <script>
+    function copyCLI() {
+      const txt = document.getElementById('cli-block').innerText;
+      navigator.clipboard.writeText(txt).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+      });
+    }
+
+    document.getElementById('registry-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        submitted_utc: new Date().toISOString(),
+        email: fd.get('email'),
+        tier: fd.get('tier'),
+        estimated_spend_usd: fd.get('spend') || '',
+        local_manifest_sha256: fd.get('digest') || '',
+        findings: fd.getAll('finding'),
+        summary: fd.get('notes') || ''
+      };
+      const endpoint = e.target.getAttribute('data-endpoint');
+      const box = document.getElementById('registry-output');
+      box.style.display = 'block';
+      if (endpoint) {
+        try {
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (resp.ok) {
+            box.textContent = 'Recorded successfully.\n\n' + JSON.stringify(payload, null, 2);
+            return;
+          }
+        } catch (_) {}
+      }
+      box.textContent = 'Registry payload ready (static offline mode — configure data-endpoint to collect directly):\n\n' +
+        JSON.stringify(payload, null, 2);
+    });
+  </script>
+</body>
+</html>
