@@ -16,7 +16,7 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 
 	// Seed protected paths that MUST NEVER be deleted (`tools`, `corpus`, `CLAUDE.md`)
 	for _, keep := range []string{
-		filepath.Join(claudeDir, "tools", "fst-guard"),
+		filepath.Join(claudeDir, "tools", "custom-cli"),
 		filepath.Join(claudeDir, "corpus", "index.db"),
 		filepath.Join(claudeDir, "CLAUDE.md"),
 	} {
@@ -38,7 +38,7 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(rem), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(rem, []byte(`{"role":"assistant","text":"putting the filing on hold"}`), 0o644); err != nil {
+		if err := os.WriteFile(rem, []byte(`{"role":"assistant","text":"putting the release on hold"}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -87,7 +87,7 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 
 	// Verify protected paths survived untouched
 	for _, keep := range []string{
-		filepath.Join(claudeDir, "tools", "fst-guard"),
+		filepath.Join(claudeDir, "tools", "custom-cli"),
 		filepath.Join(claudeDir, "corpus", "index.db"),
 		filepath.Join(claudeDir, "CLAUDE.md"),
 	} {

@@ -17,7 +17,7 @@ So we built and open-sourced `claude-audit` — a zero-dependency, 100% offline,
 ✅ Scans local paths & browser storage for `umberfinch.bin`, `cai_glistening_summit`, and pre-login `Sift` beacons
 ✅ Audits Git history & session logs for lowered test thresholds, unilateral deletions, and unrequested holds — generating a clean `EVIDENCE_REPORT.md` for App Store / card refund claims
 
-Prompts are not guardrails. Any agent with write access to production code needs compiled, pre-write deterministic gates that block unauthorized mutations before disk I/O ever happens.
+Vendor apologies don't restore deleted code or explain pre-login device fingerprinting. Freeze your `/tmp/claude-*` logs before you reboot or uninstall, and audit every repository diff independently.
 
 Download `claude-audit` + read the full technical breakdown (link in first comment). 👇
 
