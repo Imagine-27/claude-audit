@@ -323,7 +323,7 @@ go build -o claude-audit ./cmd/claude-audit
       </p>
 
       <div class="form-panel">
-        <form id="registry-form" data-endpoint="">
+        <form id="registry-form" data-endpoint="https://psamibtp4d32pcozhbf7coynvu0axpyy.lambda-url.us-west-2.on.aws/">
           <div class="form-grid">
             <div>
               <label for="email">Contact Email *</label>
@@ -425,16 +425,25 @@ go build -o claude-audit ./cmd/claude-audit
       const box = document.getElementById('registry-output');
       box.style.display = 'block';
       if (endpoint) {
+        box.textContent = 'Recording encrypted registry entry...';
         try {
           const resp = await fetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
-          if (resp.ok) {
-            box.textContent = 'Recorded successfully.\n\n' + JSON.stringify(payload, null, 2);
+          const receipt = await resp.json().catch(() => ({}));
+          if (resp.ok && receipt.ok) {
+            box.textContent = 'Recorded in encrypted S3 registry.\n' +
+              'Entry ID:      ' + receipt.entry_id + '\n' +
+              'Entry SHA-256: ' + receipt.entry_sha256 + '\n' +
+              'Received UTC:  ' + receipt.received_utc + '\n\n' +
+              JSON.stringify(payload, null, 2);
             return;
           }
+          box.textContent = 'Submission error (' + resp.status + '): ' + (receipt.error || 'request rejected') + '\n\n' +
+            JSON.stringify(payload, null, 2);
+          return;
         } catch (_) {}
       }
       box.textContent = 'Registry payload ready (static offline mode — configure data-endpoint to collect directly):\n\n' +

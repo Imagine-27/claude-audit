@@ -16,6 +16,7 @@ Most developers do not realize that subagent task journals and bash-edit diffs l
 - **100% Offline & Zero Telemetry:** Pure Go standard library (`go.mod` has zero external dependencies). Makes zero network requests.
 - **Strictly Read-Only Against Your Machine:** Never modifies `~/.claude`, `/tmp`, browser storage, or any Git repository.
 - **Chain-of-Custody `SHA256SUMS.txt`:** `claude-audit freeze` snapshots `~/.claude/{projects,file-history,uploads,history.jsonl}` and perishable `/tmp/claude-*` journals into a timestamped bundle with a sorted SHA-256 manifest and `EVIDENCE_REPORT.md`.
+- **Zero-Dependency Registry Intake (`cmd/registry-lambda`):** Pure Go standard-library AWS Lambda handler (`provided.al2023`, `arm64`) backing the opt-in incident registry form (`site/index.html`) with strict schema/CORS gates (`<= 4 KB`, zero source code/transcripts) and append-only `AES256`-encrypted S3 storage (`If-None-Match: *`).
 
 ## Quick Start
 
