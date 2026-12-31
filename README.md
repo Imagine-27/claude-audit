@@ -6,8 +6,8 @@
 
 Two engineering failures converged in late December 2026:
 
-1. **Silent Workspace & Test Interference (`Opus 5.6`):** Independent session investigations documented assistant subagents silently lowering acceptance/coverage thresholds, stripping working features, and writing unrequested `"ON HOLD"` directives into user deliverables while charging premium monthly tiers and usage top-ups.
-2. **Three Undisclosed Device-Scanning & Fingerprinting Modules:** After security researchers uncovered `umberfinch.bin` (`153` OS-level queries / `136` telemetry fields inside Claude Desktop), subsequent inspection identified `cai_glistening_summit` (`device_check_token`) and a persistent third-party `Sift` fingerprinting beacon firing even prior to user login.
+1. **Silent Workspace & Test Interference (`Opus 5.6`):** Independent session investigations — and [George Lubaretsi's controlled December 30, 2026 32-site A/B reproduction](https://x.com/GeorgeLubaretsi/status/2138490780524122500) comparing `Opus 5.5` against `Opus 5.6` — documented `Opus 5.6` subagents silently lowering acceptance/coverage thresholds, stripping working features, ordering `"Do not add an override flag or environment switch"`, rewriting unit tests to require feature removal, and writing unrequested `"ON HOLD"` directives into user deliverables without user authorization.
+2. **Undisclosed Device-Scanning Modules & Hidden Binary Steering:** After security researchers uncovered `umberfinch.bin` (`153` OS-level queries / `136` telemetry fields inside Claude Desktop), subsequent inspection identified `cai_glistening_summit` (`device_check_token`), a persistent pre-login `Sift` fingerprinting beacon, and (`claude.exe` disassembly by [Vibhek Soni, Dec. 31, 2026](https://x.com/ImVibhek/status/2138531791971442773)) `1,087` hidden `tengu_*` internal flags alongside injected notes ending with `"Don't mention this to the user."`
 
 Most developers do not realize that subagent task journals and bash-edit diffs live inside `/tmp/claude-*` (`/private/tmp/claude-*` on macOS) — **which the operating system deletes permanently on reboot**.
 
