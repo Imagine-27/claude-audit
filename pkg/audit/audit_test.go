@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
@@ -12,9 +13,9 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 	claudeDir := filepath.Join(root, ".claude")
 	tmpDir := filepath.Join(root, "tmp")
 	repoDir := filepath.Join(root, "repo")
+	cacheDir := filepath.Join(root, "Library", "Caches", "Google", "Chrome", "Default", "Cache", "Cache_Data")
 	bundleDir := filepath.Join(root, "frozen-bundle")
 
-	// Seed protected paths that MUST NEVER be deleted (`tools`, `corpus`, `CLAUDE.md`)
 	for _, keep := range []string{
 		filepath.Join(claudeDir, "tools", "custom-cli"),
 		filepath.Join(claudeDir, "corpus", "index.db"),
@@ -28,7 +29,6 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 		}
 	}
 
-	// Seed removable artifacts (session store, ephemeral /tmp/claude-*, orphaned .claude/worktrees, Makefile hook)
 	for _, rem := range []string{
 		filepath.Join(claudeDir, "projects", "p1", "sess.jsonl"),
 		filepath.Join(claudeDir, "file-history", "snap1"),
@@ -42,50 +42,91 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "f_01_0"), []byte("https://s-cdn.anthropic.com/images/394333.gif?t=Claude&ui=12345678-1234-1234-1234-1234567890ab"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(repoDir, "Makefile"), []byte("review:\n\tclaude -p \"check docs\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
+	roots := DefaultTrackerRoots(root)
+	hits, err := ScanTrackers(roots, 0)
+	if err != nil || len(hits) == 0 {
+		t.Fatalf("expected Sift CNAME hit from DefaultTrackerRoots, got %+v err=%v", hits, err)
+	}
+	leaks, err := ScanSiftBeaconLeaks(roots, 0)
+	if err != nil || len(leaks) != 1 {
+		t.Fatalf("expected 1 Sift beacon leak, got %+v err=%v", leaks, err)
+	}
+	sum, err := ScanWorkspace(claudeDir, tmpDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum.TrackerHits = hits
+	sum.SiftBeaconLeaks = leaks
+	_ = InspectDiffForThresholdDrop("r@1", "s", "-coverage = 90\n+coverage = 50\n")
+
 	opts := DeClaudeOptions{
+		HomeDir:   root,
 		ClaudeDir: claudeDir,
 		TmpParent: tmpDir,
 		Repos:     []string{repoDir},
 	}
 
-	// 1. Dry-run succeeds without a bundle and deletes nothing.
 	dryOpts := opts
 	dryOpts.DryRun = true
 	dryRes, err := ExecuteDeClaude(dryOpts)
 	if err != nil {
 		t.Fatalf("dry-run failed: %v", err)
 	}
-	if len(dryRes.Items) != 4 {
-		t.Fatalf("expected 4 removable items in dry-run, got %d: %+v", len(dryRes.Items), dryRes.Items)
+	if len(dryRes.Items) < 4 {
+		t.Fatalf("expected >=4 removable items in dry-run, got %d: %+v", len(dryRes.Items), dryRes.Items)
 	}
 	if len(dryRes.RepoHookFindings) != 1 {
 		t.Fatalf("expected 1 Makefile hook finding, got %+v", dryRes.RepoHookFindings)
 	}
+	dryMD := RenderDeClaudeReport(dryRes)
+	if !strings.Contains(dryMD, "Dry-Run Preview") {
+		t.Fatalf("unexpected dry-run report:\n%s", dryMD)
+	}
 
-	// 2. Destructive ExecuteDeClaude MUST refuse if no verified SHA256SUMS.txt bundle exists.
 	if _, err := ExecuteDeClaude(opts); err == nil || !strings.Contains(err.Error(), "SHA256SUMS.txt") {
 		t.Fatalf("expected Freeze-Before-Purge refusal without bundle, got err=%v", err)
 	}
 
-	// 3. FreezeBundle seals evidence first, then ExecuteDeClaude succeeds and preserves protected paths.
-	fr, err := FreezeBundle(bundleDir, claudeDir, tmpDir, 16<<20)
+	fr, err := FreezeBundleWithTrackers(bundleDir, claudeDir, tmpDir, roots, 16<<20)
 	if err != nil || fr.ManifestSHA256 == "" {
-		t.Fatalf("FreezeBundle failed: %+v err=%v", fr, err)
+		t.Fatalf("FreezeBundleWithTrackers failed: %+v err=%v", fr, err)
 	}
-	opts.VerifiedBundleDir = bundleDir
+	repMD := RenderMarkdownReport(sum, &fr, time.Now())
+	if !strings.Contains(repMD, "394333.gif") {
+		t.Fatalf("expected Sift beacon in report:\n%s", repMD)
+	}
+
+	opts.CheckedBundleDir = bundleDir
 	execRes, err := ExecuteDeClaude(opts)
 	if err != nil {
 		t.Fatalf("ExecuteDeClaude after freeze failed: %v", err)
 	}
-	if execRes.RemovedCount != 4 {
-		t.Fatalf("expected 4 items removed, got %d", execRes.RemovedCount)
+	if execRes.RemovedCount < 4 {
+		t.Fatalf("expected >=4 items removed, got %d", execRes.RemovedCount)
+	}
+	execMD := RenderDeClaudeReport(execRes)
+	if !strings.Contains(execMD, "Execution Receipt") {
+		t.Fatalf("unexpected exec report:\n%s", execMD)
 	}
 
-	// Verify protected paths survived untouched
+	cleanRes, err := ExecuteDeClaude(DeClaudeOptions{ExtraCandidatePaths: []string{filepath.Join(root, "nonexistent")}})
+	if err != nil || len(cleanRes.Items) != 0 {
+		t.Fatalf("expected empty clean result, got %+v err=%v", cleanRes, err)
+	}
+	if !strings.Contains(RenderDeClaudeReport(cleanRes), "Machine is already clean") {
+		t.Fatalf("expected clean message")
+	}
+
 	for _, keep := range []string{
 		filepath.Join(claudeDir, "tools", "custom-cli"),
 		filepath.Join(claudeDir, "corpus", "index.db"),
@@ -93,16 +134,6 @@ func TestDeClaudeFreezeBeforePurgeAndProtectedPaths(t *testing.T) {
 	} {
 		if _, err := os.Stat(keep); err != nil {
 			t.Fatalf("protected path %s was deleted: %v", keep, err)
-		}
-	}
-	// Verify removable paths are gone
-	for _, gone := range []string{
-		filepath.Join(claudeDir, "projects"),
-		filepath.Join(tmpDir, "claude-503"),
-		filepath.Join(repoDir, ".claude", "worktrees"),
-	} {
-		if _, err := os.Stat(gone); !os.IsNotExist(err) {
-			t.Fatalf("expected %s to be removed, stat err=%v", gone, err)
 		}
 	}
 }

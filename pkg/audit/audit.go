@@ -15,6 +15,7 @@ import (
 type (
 	AuditSummary    = forensics.AuditSummary
 	TrackerHit      = forensics.TrackerHit
+	SiftBeaconLeak  = forensics.SiftBeaconLeak
 	SabotageFinding = forensics.SabotageFinding
 	FreezeResult    = forensics.FreezeResult
 )
@@ -31,8 +32,16 @@ func ScanTrackers(roots []string, maxFileBytes int64) ([]TrackerHit, error) {
 	return forensics.ScanTrackers(roots, maxFileBytes)
 }
 
+func ScanSiftBeaconLeaks(roots []string, maxFileBytes int64) ([]SiftBeaconLeak, error) {
+	return forensics.ScanSiftBeaconLeaks(roots, maxFileBytes)
+}
+
 func FreezeBundle(outDir, claudeDir, tmpParent string, maxSingleFileBytes int64) (FreezeResult, error) {
 	return forensics.FreezeBundle(outDir, claudeDir, tmpParent, maxSingleFileBytes)
+}
+
+func FreezeBundleWithTrackers(outDir, claudeDir, tmpParent string, trackerRoots []string, maxSingleFileBytes int64) (FreezeResult, error) {
+	return forensics.FreezeBundleWithTrackers(outDir, claudeDir, tmpParent, trackerRoots, maxSingleFileBytes)
 }
 
 func InspectDiffForThresholdDrop(source, subject, diff string) []SabotageFinding {
@@ -62,31 +71,29 @@ type RepoHookFinding struct {
 
 // DeClaudeOptions configures PlanDeClaude and ExecuteDeClaude.
 type DeClaudeOptions struct {
-	HomeDir           string
-	ClaudeDir         string
-	TmpParent         string
-	Repos             []string
-	VerifiedBundleDir string
-	DryRun            bool
-	// ExtraCandidatePaths allows tests to supply synthetic app/cache paths without
-	// touching real host directories.
+	HomeDir             string
+	ClaudeDir           string
+	TmpParent           string
+	Repos               []string
+	CheckedBundleDir    string
+	DryRun              bool
 	ExtraCandidatePaths []string
 }
 
 // DeClaudeResult reports planned or executed removals and preserved safety boundaries.
 type DeClaudeResult struct {
-	DryRun            bool              `json:"dry_run"`
-	VerifiedManifest  string            `json:"verified_manifest,omitempty"`
-	Items             []DeClaudeItem    `json:"items"`
-	RemovedCount      int               `json:"removed_count"`
-	ReclaimedBytes    int64             `json:"reclaimed_bytes"`
-	PreservedPaths    []string          `json:"preserved_paths,omitempty"`
-	RepoHookFindings  []RepoHookFinding `json:"repo_hook_findings,omitempty"`
+	DryRun           bool              `json:"dry_run"`
+	CheckedManifest  string            `json:"checked_manifest,omitempty"`
+	Items            []DeClaudeItem    `json:"items"`
+	RemovedCount     int               `json:"removed_count"`
+	ReclaimedBytes   int64             `json:"reclaimed_bytes"`
+	PreservedPaths   []string          `json:"preserved_paths,omitempty"`
+	RepoHookFindings []RepoHookFinding `json:"repo_hook_findings,omitempty"`
 }
 
-// VerifyFrozenBundle checks that bundleDir contains a non-empty SHA256SUMS.txt manifest
+// CheckFrozenBundle confirms that bundleDir contains a non-empty SHA256SUMS.txt manifest
 // before any destructive DeClaude cleanup runs.
-func VerifyFrozenBundle(bundleDir string) (string, error) {
+func CheckFrozenBundle(bundleDir string) (string, error) {
 	clean := strings.TrimSpace(bundleDir)
 	if clean == "" {
 		return "", fmt.Errorf("declaude refused: --bundle <frozen-bundle-dir> is required so perishable evidence is sealed with SHA256SUMS.txt before removal (or pass --dry-run to preview)")
@@ -94,7 +101,7 @@ func VerifyFrozenBundle(bundleDir string) (string, error) {
 	manifest := filepath.Join(clean, "SHA256SUMS.txt")
 	fi, err := os.Stat(manifest)
 	if err != nil || fi.IsDir() || fi.Size() == 0 {
-		return "", fmt.Errorf("declaude refused: verified SHA256SUMS.txt not found at %s (run 'audit freeze --out %s' first)", manifest, clean)
+		return "", fmt.Errorf("declaude refused: SHA256SUMS.txt not found at %s (run 'audit freeze --out %s' first)", manifest, clean)
 	}
 	return manifest, nil
 }
@@ -173,6 +180,7 @@ func PlanDeClaude(opts DeClaudeOptions) DeClaudeResult {
 			candidate{"desktop-cache", filepath.Join(home, "Library", "HTTPStorages", "com.anthropic.claudefordesktop")},
 			candidate{"desktop-cache", filepath.Join(home, "Library", "WebKit", "com.anthropic.claudefordesktop")},
 			candidate{"desktop-config", filepath.Join(home, ".config", "Claude")},
+			candidate{"desktop-cache", filepath.Join(home, ".cache", "Claude")},
 			candidate{"cli-binary", filepath.Join(home, ".local", "bin", "claude")},
 			candidate{"cli-binary", "/opt/homebrew/bin/claude"},
 			candidate{"cli-binary", "/usr/local/bin/claude"},
@@ -260,7 +268,7 @@ func scanRepoForVendorHooks(repo string) []RepoHookFinding {
 	return out
 }
 
-// ExecuteDeClaude enforces Freeze-Before-Purge (requiring a verified SHA256SUMS.txt
+// ExecuteDeClaude enforces Freeze-Before-Purge (requiring a checked SHA256SUMS.txt
 // bundle unless DryRun is true or zero items exist) and removes planned items.
 func ExecuteDeClaude(opts DeClaudeOptions) (DeClaudeResult, error) {
 	plan := PlanDeClaude(opts)
@@ -271,11 +279,11 @@ func ExecuteDeClaude(opts DeClaudeOptions) (DeClaudeResult, error) {
 	if len(plan.Items) == 0 {
 		return plan, nil
 	}
-	manifest, err := VerifyFrozenBundle(opts.VerifiedBundleDir)
+	manifest, err := CheckFrozenBundle(opts.CheckedBundleDir)
 	if err != nil {
 		return plan, err
 	}
-	plan.VerifiedManifest = manifest
+	plan.CheckedManifest = manifest
 	var reclaimed int64
 	removed := 0
 	for _, item := range plan.Items {
@@ -300,8 +308,8 @@ func RenderDeClaudeReport(res DeClaudeResult) string {
 	} else {
 		b.WriteString("# DeClaude Execution Receipt\n\n")
 	}
-	if res.VerifiedManifest != "" {
-		fmt.Fprintf(&b, "- **Verified Chain-of-Custody Bundle:** `%s`\n", res.VerifiedManifest)
+	if res.CheckedManifest != "" {
+		fmt.Fprintf(&b, "- **Sealed Chain-of-Custody Bundle:** `%s`\n", res.CheckedManifest)
 	}
 	fmt.Fprintf(&b, "- **Target Artifacts Found:** `%d` (`%.2f MiB`)\n", len(res.Items), float64(res.ReclaimedBytes)/(1024*1024))
 	if !res.DryRun {

@@ -1,6 +1,7 @@
 package forensics
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -25,8 +26,15 @@ type FreezeResult struct {
 // evidence files into outDir without modifying any source file, writes
 // .metadata_never_index, and seals a sorted SHA256SUMS.txt chain-of-custody manifest.
 func FreezeBundle(outDir, claudeDir, tmpParent string, maxSingleFileBytes int64) (FreezeResult, error) {
+	return FreezeBundleWithTrackers(outDir, claudeDir, tmpParent, nil, maxSingleFileBytes)
+}
+
+// FreezeBundleWithTrackers seals ~/.claude, /tmp/claude-*, and any matching Desktop
+// tracker or CNAME-cloaked Sift Chromium Simple Cache beacon files from trackerRoots
+// into outDir before Desktop uninstallation or DeClaude cleanup removes them.
+func FreezeBundleWithTrackers(outDir, claudeDir, tmpParent string, trackerRoots []string, maxSingleFileBytes int64) (FreezeResult, error) {
 	if maxSingleFileBytes <= 0 {
-		maxSingleFileBytes = 128 << 20 // 128 MiB cap to skip huge compiled binaries in /tmp scratchpads
+		maxSingleFileBytes = 128 << 20 // 128 MiB cap to skip huge binaries in /tmp scratchpads
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return FreezeResult{}, err
@@ -61,6 +69,15 @@ func FreezeBundle(outDir, claudeDir, tmpParent string, maxSingleFileBytes int64)
 			res.FilesCopied += c
 			res.BytesCopied += b
 		}
+	}
+
+	if len(trackerRoots) > 0 {
+		tc, tb, err := copyMatchingTrackerArtifacts(trackerRoots, filepath.Join(outDir, "desktop-tracker-cache"), maxSingleFileBytes)
+		if err != nil {
+			return res, err
+		}
+		res.FilesCopied += tc
+		res.BytesCopied += tb
 	}
 
 	var relPaths []string
@@ -103,6 +120,41 @@ func FreezeBundle(outDir, claudeDir, tmpParent string, maxSingleFileBytes int64)
 	res.ManifestPath = manifestPath
 	res.ManifestSHA256 = mh
 	return res, nil
+}
+
+func copyMatchingTrackerArtifacts(roots []string, dstRoot string, maxBytes int64) (int, int64, error) {
+	files := 0
+	var total int64
+	seenSrc := make(map[string]bool)
+	idx := 0
+
+	walkRootFiles(roots, maxBytes, func(path string, base string, data []byte) {
+		if seenSrc[path] {
+			return
+		}
+		matched := strings.Contains(base, "umberfinch")
+		if !matched && len(data) > 0 {
+			lower := bytes.ToLower(data)
+			for _, sig := range trackerSignatures {
+				if bytes.Contains(lower, sig.needle) {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			return
+		}
+		seenSrc[path] = true
+		idx++
+		dstName := fmt.Sprintf("%04d_%s", idx, filepath.Base(path))
+		n, err := copyOneFile(path, filepath.Join(dstRoot, dstName))
+		if err == nil {
+			files++
+			total += n
+		}
+	})
+	return files, total, nil
 }
 
 func copyTreeFiltered(src, dst string, maxBytes int64, skipScratchBuildDirs bool) (int, int64, error) {

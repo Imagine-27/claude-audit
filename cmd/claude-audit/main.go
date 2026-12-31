@@ -42,8 +42,8 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `claude-audit — Read-only offline forensic scanner, SHA-256 freezer & DeClaude scrubber
 
 Usage:
-  claude-audit scan     [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...] [--out report.md] [--json]
-  claude-audit freeze   --out <bundle-dir> [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...]
+  claude-audit scan     [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...] [--full-titles] [--out report.md] [--json]
+  claude-audit freeze   --out <bundle-dir> [--claude-dir ~/.claude] [--tmp-dir /tmp] [--repo <path>...] [--full-titles]
   claude-audit declaude (--dry-run | --bundle <frozen-bundle-dir>) [--repo <path>...] [--json]
 `)
 }
@@ -59,8 +59,9 @@ func run(mode string, args []string) {
 	claudeDir := fs.String("claude-dir", filepath.Join(home, ".claude"), "Path to ~/.claude directory")
 	tmpDir := fs.String("tmp-dir", defaultTmp, "Parent tmp directory holding ephemeral claude-* folders")
 	outPath := fs.String("out", "", "Output report file (scan) or output bundle directory (freeze)")
-	bundleDir := fs.String("bundle", "", "Verified frozen bundle directory required before destructive declaude")
+	bundleDir := fs.String("bundle", "", "Sealed frozen bundle directory required before destructive declaude")
 	dryRun := fs.Bool("dry-run", false, "Preview DeClaude targets without deleting files")
+	fullTitles := fs.Bool("full-titles", false, "Display full decoded Sift t= conversation titles in Markdown report")
 	asJSON := fs.Bool("json", false, "Emit JSON summary to stdout")
 	var repos multiFlag
 	var trackerRoots multiFlag
@@ -70,12 +71,12 @@ func run(mode string, args []string) {
 
 	if mode == "declaude" {
 		res, err := audit.ExecuteDeClaude(audit.DeClaudeOptions{
-			HomeDir:           home,
-			ClaudeDir:         *claudeDir,
-			TmpParent:         *tmpDir,
-			Repos:             repos,
-			VerifiedBundleDir: *bundleDir,
-			DryRun:            *dryRun,
+			HomeDir:          home,
+			ClaudeDir:        *claudeDir,
+			TmpParent:        *tmpDir,
+			Repos:            repos,
+			CheckedBundleDir: *bundleDir,
+			DryRun:           *dryRun,
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -101,17 +102,25 @@ func run(mode string, args []string) {
 		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
 		os.Exit(1)
 	}
+	sum.ShowFullTitles = *fullTitles
 
 	roots := audit.DefaultTrackerRoots(home)
 	roots = append(roots, trackerRoots...)
-	hits, err := audit.ScanTrackers(roots, 32<<20)
-	if err == nil {
+	if hits, err := audit.ScanTrackers(roots, 32<<20); err == nil {
 		sum.TrackerHits = hits
+	}
+	if leaks, err := audit.ScanSiftBeaconLeaks(roots, 32<<20); err == nil {
+		sum.SiftBeaconLeaks = leaks
+		if !*fullTitles {
+			for i := range sum.SiftBeaconLeaks {
+				sum.SiftBeaconLeaks[i].FullTitle = ""
+			}
+		}
 	}
 
 	var freezeRes *audit.FreezeResult
 	if mode == "freeze" {
-		fr, err := audit.FreezeBundle(*outPath, *claudeDir, *tmpDir, 128<<20)
+		fr, err := audit.FreezeBundleWithTrackers(*outPath, *claudeDir, *tmpDir, roots, 128<<20)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "freeze error: %v\n", err)
 			os.Exit(1)
