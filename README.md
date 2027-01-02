@@ -1,5 +1,18 @@
 # `claude-audit` — Offline Forensic Scanner & SHA-256 Evidence Freezer
 
+> [!IMPORTANT]
+> **Graduated into [SGYAL (`sgyal.ai/audit`)](https://sgyal.ai/audit/)** — `claude-audit` is now built directly into the signed multi-OS **SGYAL** CLI & macOS app (`sgyal audit scan`, `sgyal audit freeze`, and **`sgyal audit declaude`** for full scrubber cleanup + Sift co-occurrence detection).
+>
+> **Install signed binaries (macOS / Linux / Windows):**
+> ```bash
+> curl -fsSL https://sgyal.ai/install.sh | sh
+> sgyal audit scan      # read-only forensic scan
+> sgyal audit freeze    # SHA-256 evidence bundle before reboot
+> sgyal audit declaude  # scrub local caches, trackers & hidden configs
+> ```
+>
+> This standalone repository stays **public, read-only, and archived** for independent open-source verification of the original scanner. Visit **[https://sgyal.ai/audit/](https://sgyal.ai/audit/)** for active releases and the macOS app.
+
 `claude-audit` is a zero-dependency, strictly read-only Go CLI that lets engineers and paying Claude subscribers audit and preserve local evidence **before an OS reboot wipes `/tmp/claude-*`**.
 
 ## Why This Exists (December 2026)
